@@ -195,3 +195,4 @@ def reset_password_with_token(token: str, new_password: str) -> None:
             conn.commit()
         finally:
             conn.close()
+

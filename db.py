@@ -154,3 +154,4 @@ def log_audit(user_id: str | None, action: str, resource: str = "", ip: str = ""
             conn.commit()
         finally:
             conn.close()
+
