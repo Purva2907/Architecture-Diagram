@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -31,17 +31,26 @@
       </div>
 
       <nav class="nav-list" id="navList" aria-label="Sections">
-        <div class="nav-group-label">Analyze</div>
-        <button class="nav-item active" data-section="upload">
+        <div class="nav-group-label">Start</div>
+        <button class="nav-item active" data-section="landing">
+          <span class="nav-icon">&#10022;</span>
+          <span>Home</span>
+        </button>
+        <button class="nav-item" data-section="upload">
           <span class="nav-icon">&#8679;</span>
-          <span>Upload &amp; Analyze</span>
+          <span>Analyze Diagram</span>
         </button>
 
-        <div class="nav-group-label">Architecture Sections</div>
+        <div class="nav-group-label">Architecture Intelligence</div>
         <button class="nav-item requires-analysis" data-section="overview">
           <span class="nav-icon">&#9673;</span>
           <span>Overview</span>
           <span class="nav-badge" id="badge-overview"></span>
+        </button>
+        <button class="nav-item requires-analysis" data-section="canvas">
+          <span class="nav-icon">&#9670;</span>
+          <span>Architecture Canvas</span>
+          <span class="nav-badge" id="badge-canvas"></span>
         </button>
         <button class="nav-item requires-analysis" data-section="components">
           <span class="nav-icon">&#9638;</span>
@@ -117,8 +126,10 @@
       </header>
 
       <main class="content" id="mainContent">
-        <section class="section-view active" id="view-upload"></section>
+        <section class="section-view active" id="view-landing"></section>
+        <section class="section-view" id="view-upload"></section>
         <section class="section-view" id="view-overview"></section>
+        <section class="section-view" id="view-canvas"></section>
         <section class="section-view" id="view-components"></section>
         <section class="section-view" id="view-flows"></section>
         <section class="section-view" id="view-glossary"></section>
@@ -157,6 +168,7 @@
 
   <script src="/exports.js"></script>
   <script src="/diagram_renderer.js"></script>
+  <script src="/canvas.js"></script>
   <script src="/views.js"></script>
   <script src="/app.js"></script>
 </body>

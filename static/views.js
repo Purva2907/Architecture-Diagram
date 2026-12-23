@@ -22,6 +22,98 @@ window.ArchViews = (() => {
     ];
   }
 
+  function renderLanding() {
+    return `
+      <div class="landing-hero">
+        <div class="landing-grid-bg"></div>
+        <div class="landing-hero-inner">
+          <div>
+            <div class="landing-eyebrow">&#10022; Architecture Intelligence Platform</div>
+            <h2 class="landing-title">Understand Every Connection. Master Every Architecture.</h2>
+            <p class="landing-sub">Transform complex architecture diagrams into intelligent insights. Explore interactive components, visualize live data flows, identify security &amp; reliability risks, and generate executive reports.</p>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;">
+              <button class="btn btn-primary btn-lg" data-goto="upload">&#9889; Analyze Architecture</button>
+              <button class="btn btn-lg" id="landingDemoBtn" style="background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.18);color:#fff;">&#9654; Explore Demo</button>
+            </div>
+          </div>
+
+          <div class="landing-preview-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <span class="small mono" style="color:#22d3ee;">LIVE ARCHITECTURE GRAPH</span>
+              <span class="badge badge-green">2-Pass Vision AI</span>
+            </div>
+            <svg viewBox="0 0 460 220" width="100%" style="display:block;">
+              <defs>
+                <marker id="lhArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="#6366f1"/>
+                </marker>
+              </defs>
+              <path id="lh-e1" d="M 105 55 C 145 55, 145 110, 185 110" fill="none" stroke="#6366f1" stroke-width="1.8" marker-end="url(#lhArr)"/>
+              <path id="lh-e2" d="M 105 165 C 145 165, 145 110, 185 110" fill="none" stroke="#22d3ee" stroke-width="1.8" marker-end="url(#lhArr)"/>
+              <path id="lh-e3" d="M 285 110 C 320 110, 320 55, 355 55" fill="none" stroke="#6366f1" stroke-width="1.8" marker-end="url(#lhArr)"/>
+              <path id="lh-e4" d="M 285 110 C 320 110, 320 165, 355 165" fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#lhArr)"/>
+              <circle r="3" fill="#22d3ee"><animateMotion dur="2s" repeatCount="indefinite"><mpath href="#lh-e1"/></animateMotion></circle>
+              <circle r="3" fill="#22d3ee"><animateMotion dur="2.4s" repeatCount="indefinite"><mpath href="#lh-e2"/></animateMotion></circle>
+              <circle r="3" fill="#818cf8"><animateMotion dur="1.8s" repeatCount="indefinite"><mpath href="#lh-e3"/></animateMotion></circle>
+              <circle r="3" fill="#a78bfa"><animateMotion dur="2.6s" repeatCount="indefinite"><mpath href="#lh-e4"/></animateMotion></circle>
+              <rect x="12" y="33" width="93" height="44" rx="9" fill="#151a24" stroke="#38bdf8" stroke-width="1.5"/>
+              <text x="58" y="59" text-anchor="middle" font-size="11.5" font-weight="700" fill="#f8fafc">Web Client</text>
+              <rect x="12" y="143" width="93" height="44" rx="9" fill="#151a24" stroke="#fbbf24" stroke-width="1.5"/>
+              <text x="58" y="169" text-anchor="middle" font-size="11.5" font-weight="700" fill="#f8fafc">Edge CDN</text>
+              <rect x="185" y="86" width="100" height="48" rx="10" fill="#151a24" stroke="#6366f1" stroke-width="2"/>
+              <text x="235" y="114" text-anchor="middle" font-size="12" font-weight="700" fill="#f8fafc">API Gateway</text>
+              <rect x="355" y="33" width="95" height="44" rx="9" fill="#151a24" stroke="#34d399" stroke-width="1.5"/>
+              <text x="402" y="59" text-anchor="middle" font-size="11.5" font-weight="700" fill="#f8fafc">PostgreSQL</text>
+              <rect x="355" y="143" width="95" height="44" rx="9" fill="#151a24" stroke="#a78bfa" stroke-width="1.5"/>
+              <text x="402" y="169" text-anchor="middle" font-size="11.5" font-weight="700" fill="#f8fafc">Event Queue</text>
+            </svg>
+            <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+              <span class="badge badge-cyan">Interactive Canvas</span>
+              <span class="badge badge-violet">Complete Glossary</span>
+              <span class="badge badge-red">SPOF &amp; Risk Audit</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="landing-section">
+        <h3 class="landing-section-title">Platform Capabilities</h3>
+        <p class="muted small" style="margin:0 0 14px;">Everything you need to decode, audit, and improve any software or cloud architecture.</p>
+        <div class="grid-3">
+          <div class="card"><strong>&#9670; Interactive Architecture Canvas</strong><p class="small muted" style="margin:6px 0 0;">Zoom, pan, drag nodes, highlight incoming/outgoing dependencies, and watch live data-flow particles.</p></div>
+          <div class="card"><strong>&#128214; Complete Term Glossary</strong><p class="small muted" style="margin:6px 0 0;">Every acronym, protocol, database, and pattern explained in both plain English and precise engineering terms.</p></div>
+          <div class="card"><strong>&#9888; 7-Pillar Risk &amp; SPOF Audit</strong><p class="small muted" style="margin:6px 0 0;">Security, Reliability, Scalability, Data Consistency, Performance, Observability, and Cost findings.</p></div>
+          <div class="card"><strong>&#63; Principal Review Questions</strong><p class="small muted" style="margin:6px 0 0;">Checkable design-review questions with why they matter, strong-answer criteria, and saved team notes.</p></div>
+          <div class="card"><strong>&#10024; Structure Improvement Roadmap</strong><p class="small muted" style="margin:6px 0 0;">Prioritized P0–P3 upgrades, Effort-vs-Impact matrix, and a side-by-side proposed improved diagram.</p></div>
+          <div class="card"><strong>&#128196; Executive Reports &amp; Chat</strong><p class="small muted" style="margin:6px 0 0;">Live contextual Q&amp;A with Architecture Doctor plus printable PDF, HTML, Markdown, JSON, and CSV exports.</p></div>
+        </div>
+      </div>
+
+      <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;">
+        <div>
+          <h3 style="margin:0 0 4px;">Ready to inspect your own architecture?</h3>
+          <div class="small muted">Upload an image, PDF, SVG, JSON, Draw.io XML, Mermaid, PlantUML, Terraform, or URL.</div>
+        </div>
+        <div style="display:flex;gap:10px;">
+          <button class="btn btn-primary" data-goto="upload">Analyze Architecture</button>
+          <button class="btn" data-goto="settings">Configure AI Model</button>
+        </div>
+      </div>
+
+      <footer class="landing-footer">
+        <div><strong>ArchLens</strong> &middot; Architecture Diagram Intelligence Platform</div>
+        <div>Local-first SQLite storage &middot; Zero fabricated AI outputs</div>
+      </footer>
+    `;
+  }
+
+  function renderCanvas(state) {
+    if (!state.current) {
+      return noAnalysisCard("No Architecture Loaded", "Upload a diagram or open the sample walkthrough to explore the interactive Architecture Canvas.");
+    }
+    return `<div id="archCanvasMount"></div>`;
+  }
+
   function renderUpload(state) {
     const cfg = state.config || {};
     const active = cfg.active_provider || "gemini";
@@ -1239,8 +1331,10 @@ window.ArchViews = (() => {
   }
 
   return {
+    renderLanding,
     renderUpload,
     renderOverview,
+    renderCanvas,
     renderComponents,
     renderFlows,
     renderGlossary,

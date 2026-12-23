@@ -74,7 +74,7 @@
   };
 
   const state = {
-    section: "upload",
+    section: "landing",
     config: null,
     current: null,
     history: [],
@@ -155,6 +155,8 @@
 
     const r = state.current;
     document.getElementById("badge-overview").textContent = r?.pass2?.overview?.overall_score != null ? `${r.pass2.overview.overall_score}` : "";
+    const cvBadge = document.getElementById("badge-canvas");
+    if (cvBadge) cvBadge.textContent = r ? `${(r.pass1?.nodes || []).length}` : "";
     document.getElementById("badge-components").textContent = r ? `${(r.pass1?.nodes || []).length}` : "";
     document.getElementById("badge-flows").textContent = r ? `${(r.pass2?.flows || []).length}` : "";
     document.getElementById("badge-glossary").textContent = r ? `${(r.pass2?.glossary || []).length}` : "";
@@ -186,8 +188,10 @@
   function renderActiveSection() {
     const views = window.ArchViews;
     const map = {
+      landing: views.renderLanding,
       upload: views.renderUpload,
       overview: views.renderOverview,
+      canvas: views.renderCanvas,
       components: views.renderComponents,
       flows: views.renderFlows,
       glossary: views.renderGlossary,
@@ -217,6 +221,12 @@
     renderTopbarActions();
     wireSectionEvents(sec, target);
 
+    if (sec === "canvas" && state.current) {
+      window.ArchCanvas.mount(document.getElementById("archCanvasMount"), state.current, (nid) => {
+        state.selectedNodeId = nid;
+        goto("components");
+      });
+    }
     if (sec === "overview" && state.overviewGraphMode === "mermaid" && state.current?.pass2?.current_diagram_mermaid) {
       window.ArchDiagrams.tryRenderMermaid(document.getElementById("overviewMermaidMount"), state.current.pass2.current_diagram_mermaid);
     }
@@ -545,6 +555,10 @@
   function wireSectionEvents(sec, root) {
     root.querySelectorAll("[data-goto]").forEach((el) => el.addEventListener("click", (e) => { e.preventDefault(); goto(el.dataset.goto); }));
     root.querySelector("#emptyLoadSample")?.addEventListener("click", loadSample);
+
+    if (sec === "landing") {
+      root.querySelector("#landingDemoBtn")?.addEventListener("click", loadSample);
+    }
 
     if (sec === "upload") {
       root.querySelector("#loadSampleBtn")?.addEventListener("click", loadSample);
@@ -927,7 +941,7 @@
     document.getElementById("sidebarClose").addEventListener("click", closeMenu);
     document.getElementById("mobileBackdrop").addEventListener("click", closeMenu);
 
-    const savedTheme = localStorage.getItem("archlens-theme") || "light";
+    const savedTheme = localStorage.getItem("archlens-theme") || "dark";
     document.documentElement.setAttribute("data-theme", savedTheme);
     document.getElementById("themeToggle").addEventListener("click", () => {
       const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
