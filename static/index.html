@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ArchLens — Architecture Diagram Intelligence</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+</head>
+<body>
+  <div class="mobile-backdrop hidden" id="mobileBackdrop"></div>
+  <div class="app-shell">
+    <!-- Persistent Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+            <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+            <rect x="8.5" y="14" width="7" height="7" rx="1.5"/>
+            <path d="M10 6.5h4M6.5 10v2a2 2 0 0 0 2 2H10M17.5 10v2a2 2 0 0 1-2 2H14"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">ArchLens</div>
+          <div class="brand-sub">Diagram Intelligence</div>
+        </div>
+        <button class="icon-btn mobile-close" id="sidebarClose" title="Close menu" aria-label="Close menu">&times;</button>
+      </div>
+
+      <nav class="nav-list" id="navList" aria-label="Sections">
+        <div class="nav-group-label">Analyze</div>
+        <button class="nav-item active" data-section="upload">
+          <span class="nav-icon">&#8679;</span>
+          <span>Upload &amp; Analyze</span>
+        </button>
+
+        <div class="nav-group-label">Architecture Sections</div>
+        <button class="nav-item requires-analysis" data-section="overview">
+          <span class="nav-icon">&#9673;</span>
+          <span>Overview</span>
+          <span class="nav-badge" id="badge-overview"></span>
+        </button>
+        <button class="nav-item requires-analysis" data-section="components">
+          <span class="nav-icon">&#9638;</span>
+          <span>Components &amp; Layers</span>
+          <span class="nav-badge" id="badge-components"></span>
+        </button>
+        <button class="nav-item requires-analysis" data-section="flows">
+          <span class="nav-icon">&#8644;</span>
+          <span>Data &amp; Control Flows</span>
+          <span class="nav-badge" id="badge-flows"></span>
+        </button>
+        <button class="nav-item requires-analysis" data-section="glossary">
+          <span class="nav-icon">&#128214;</span>
+          <span>Term Glossary</span>
+          <span class="nav-badge" id="badge-glossary"></span>
+        </button>
+        <button class="nav-item requires-analysis" data-section="analysis">
+          <span class="nav-icon">&#9888;</span>
+          <span>Risk &amp; Deep Analysis</span>
+          <span class="nav-badge" id="badge-analysis"></span>
+        </button>
+        <button class="nav-item requires-analysis" data-section="questions">
+          <span class="nav-icon">&#63;</span>
+          <span>Questions to Ask</span>
+          <span class="nav-badge" id="badge-questions"></span>
+        </button>
+        <button class="nav-item requires-analysis" data-section="improvements">
+          <span class="nav-icon">&#10024;</span>
+          <span>Improvements</span>
+          <span class="nav-badge" id="badge-improvements"></span>
+        </button>
+        <button class="nav-item requires-analysis" data-section="chat">
+          <span class="nav-icon">&#128172;</span>
+          <span>Ask the Diagram</span>
+        </button>
+
+        <div class="nav-group-label">Output &amp; System</div>
+        <button class="nav-item requires-analysis" data-section="report">
+          <span class="nav-icon">&#128196;</span>
+          <span>Full Report &amp; Export</span>
+        </button>
+        <button class="nav-item" data-section="history">
+          <span class="nav-icon">&#128338;</span>
+          <span>History</span>
+          <span class="nav-badge" id="badge-history"></span>
+        </button>
+        <button class="nav-item" data-section="settings">
+          <span class="nav-icon">&#9881;</span>
+          <span>Model Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="active-model-pill" id="activeModelPill" title="Open Model Settings">
+          <span class="status-dot" id="modelStatusDot"></span>
+          <span id="activeModelLabel">Configure AI Model</span>
+        </div>
+        <button class="icon-btn theme-btn" id="themeToggle" title="Toggle light/dark theme" aria-label="Toggle theme">&#9790;</button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-menu" id="sidebarOpen" title="Open menu" aria-label="Open menu">&#9776;</button>
+          <div>
+            <h1 class="topbar-title" id="topbarTitle">Upload &amp; Analyze</h1>
+            <div class="topbar-sub" id="topbarSub">Read architecture diagrams accurately with a real multimodal AI model</div>
+          </div>
+        </div>
+        <div class="topbar-right" id="topbarActions"></div>
+      </header>
+
+      <main class="content" id="mainContent">
+        <section class="section-view active" id="view-upload"></section>
+        <section class="section-view" id="view-overview"></section>
+        <section class="section-view" id="view-components"></section>
+        <section class="section-view" id="view-flows"></section>
+        <section class="section-view" id="view-glossary"></section>
+        <section class="section-view" id="view-analysis"></section>
+        <section class="section-view" id="view-questions"></section>
+        <section class="section-view" id="view-improvements"></section>
+        <section class="section-view" id="view-chat"></section>
+        <section class="section-view" id="view-report"></section>
+        <section class="section-view" id="view-history"></section>
+        <section class="section-view" id="view-settings"></section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Fullscreen Diagram Lightbox -->
+  <div class="modal-backdrop hidden" id="lightboxModal" role="dialog" aria-modal="true" aria-label="Diagram Viewer">
+    <div class="lightbox-card">
+      <div class="lightbox-head">
+        <strong id="lightboxTitle">Architecture Diagram</strong>
+        <div class="lightbox-controls">
+          <button class="btn btn-sm" id="lbZoomOut">-</button>
+          <span id="lbZoomPct" class="mono small">100%</span>
+          <button class="btn btn-sm" id="lbZoomIn">+</button>
+          <button class="btn btn-sm" id="lbReset">Reset</button>
+          <button class="btn btn-sm btn-ghost" id="lbClose">&times; Close</button>
+        </div>
+      </div>
+      <div class="lightbox-stage" id="lightboxStage">
+        <img id="lightboxImg" alt="Enlarged architecture diagram" draggable="false">
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="/exports.js"></script>
+  <script src="/diagram_renderer.js"></script>
+  <script src="/views.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
+

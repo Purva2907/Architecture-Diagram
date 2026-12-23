@@ -1,0 +1,27 @@
+# Local runtime data & secrets (NEVER commit API keys or databases)
+data/
+*.db
+*.db-wal
+*.db-shm
+config.json
+.env
+.env.*
+!.env.example
+
+# Python bytecode & virtualenvs
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# IDE & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+

@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: archlens
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: ARCHLENS_HOST
+        value: 0.0.0.0
+      - key: ARCHLENS_DATA_DIR
+        value: /tmp/archlens-data
+      # Set your preferred real Vision AI provider key in Render Dashboard:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+

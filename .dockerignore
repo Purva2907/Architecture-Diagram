@@ -1,0 +1,15 @@
+data/
+*.db
+*.db-wal
+*.db-shm
+config.json
+.env
+.git/
+.github/
+__pycache__/
+*.pyc
+tests/
+.vscode/
+README.md
+start.bat
+
