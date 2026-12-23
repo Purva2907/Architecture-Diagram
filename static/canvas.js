@@ -69,6 +69,7 @@ window.ArchCanvas = (() => {
     if (!container || !rec) return;
     const nodes = rec.pass1?.nodes || [];
     const edges = rec.pass1?.edges || [];
+    const boundaries = rec.pass1?.boundaries || [];
     const detailMap = new Map((rec.pass2?.component_details || []).map((d) => [d.node_id, d]));
     if (!nodes.length) {
       container.innerHTML = `<div class="empty-state"><h3>No Canvas Nodes</h3><p class="muted">Analyze a diagram to explore it interactively.</p></div>`;
@@ -195,6 +196,21 @@ window.ArchCanvas = (() => {
         return true;
       };
 
+      let boundaryHtml = "";
+      boundaries.forEach((b) => {
+        const members = (b.node_ids || []).map((id) => pos[id]).filter(Boolean);
+        if (!members.length) return;
+        const minX = Math.min(...members.map((m) => m.x)) - 18;
+        const minY = Math.min(...members.map((m) => m.y)) - 30;
+        const maxX = Math.max(...members.map((m) => m.x + m.w)) + 18;
+        const maxY = Math.max(...members.map((m) => m.y + m.h)) + 16;
+        boundaryHtml += `
+          <rect x="${minX}" y="${minY}" width="${maxX - minX}" height="${maxY - minY}" rx="14"
+            fill="rgba(99,102,241,0.04)" stroke="rgba(99,102,241,0.32)" stroke-width="1.4" stroke-dasharray="6 4"/>
+          <text x="${minX + 12}" y="${minY + 17}" font-size="10.5" font-weight="700" fill="#818cf8">${esc((b.name || "").slice(0, 42))}</text>
+        `;
+      });
+
       let edgesHtml = "";
       edges.forEach((e, idx) => {
         const s = pos[e.source];
@@ -224,7 +240,11 @@ window.ArchCanvas = (() => {
         }
         const lbl = e.label || (e.protocol && e.protocol !== "Unspecified" ? e.protocol : "");
         if (lbl && !dimmed) {
-          edgesHtml += `<text x="${mx}" y="${(y1 + y2) / 2 - 6}" text-anchor="middle" font-size="10" font-weight="600" fill="#cbd5e1">${esc(lbl.slice(0, 18))}</text>`;
+          const lx = mx;
+          const ly = (y1 + y2) / 2 - 6;
+          const pw = Math.min(lbl.length * 6.2 + 12, 110);
+          edgesHtml += `<rect x="${lx - pw / 2}" y="${ly - 10}" width="${pw}" height="15" rx="4" fill="#090b10" stroke="rgba(255,255,255,0.08)" stroke-width="0.8"/>`;
+          edgesHtml += `<text x="${lx}" y="${ly + 1}" text-anchor="middle" font-size="9.5" font-weight="600" fill="#cbd5e1">${esc(lbl.slice(0, 16))}</text>`;
         }
       });
 
@@ -238,19 +258,25 @@ window.ArchCanvas = (() => {
         const isSel = n.id === selectedId;
         const isDim = (selectedId && !connectedIds.has(n.id)) || !matchesFilter(n);
         nodesHtml += `
-          <g class="cv-node" data-nid="${esc(n.id)}" transform="translate(${b.x}, ${b.y})" style="cursor:grab;opacity:${isDim ? 0.25 : 1};">
-            <rect width="${b.w}" height="${b.h}" rx="12" fill="#11151d" stroke="${isSel ? "#22d3ee" : d.is_spof ? "#f87171" : st.accent}" stroke-width="${isSel ? 2.5 : 1.5}"/>
+          <g class="cv-node" data-nid="${esc(n.id)}" transform="translate(${b.x}, ${b.y})" style="cursor:grab;opacity:${isDim ? 0.22 : 1};">
+            ${isSel ? `<rect x="-4" y="-4" width="${b.w + 8}" height="${b.h + 8}" rx="15" fill="none" stroke="rgba(34,211,238,0.35)" stroke-width="4"/>` : ""}
+            <rect width="${b.w}" height="${b.h}" rx="12" fill="#11151d" stroke="${isSel ? "#22d3ee" : d.is_spof ? "#f87171" : st.accent}" stroke-width="${isSel ? 2.2 : 1.4}"/>
             <rect x="0" y="0" width="5" height="${b.h}" rx="3" fill="${st.accent}"/>
+            <circle cx="0" cy="${b.h / 2}" r="3.5" fill="#11151d" stroke="${st.accent}" stroke-width="1.5"/>
+            <circle cx="${b.w}" cy="${b.h / 2}" r="3.5" fill="#11151d" stroke="${st.accent}" stroke-width="1.5"/>
             <text x="16" y="21" font-size="10" font-weight="700" fill="${st.accent}">${esc(n.id)} · ${esc((n.category || "node").toUpperCase())}</text>
-            <text x="16" y="42" font-size="13" font-weight="700" fill="#f8fafc">${esc((n.label || "").slice(0, 22))}</text>
-            <text x="16" y="59" font-size="10.5" fill="#94a3b8">${esc((n.sublabel || n.technology_hint || "").slice(0, 25))}</text>
+            ${d.is_spof ? `<circle cx="${b.w - 14}" cy="16" r="4" fill="#f87171"><title>Single Point of Failure</title></circle>` : ""}
+            <text x="16" y="42" font-size="13" font-weight="700" fill="#f8fafc">${esc((n.label || "").slice(0, 21))}</text>
+            <text x="16" y="59" font-size="10.5" fill="#94a3b8">${esc((n.sublabel || n.technology_hint || "").slice(0, 24))}</text>
           </g>
         `;
-        miniHtml += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="8" fill="${isSel ? "#22d3ee" : st.accent}" opacity="0.75"/>`;
+        miniHtml += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="8" fill="${isSel ? "#22d3ee" : st.accent}" opacity="0.8"/>`;
       });
 
-      worldEl.innerHTML = edgesHtml + nodesHtml;
-      miniSvg.innerHTML = miniHtml;
+      worldEl.innerHTML = boundaryHtml + edgesHtml + nodesHtml;
+      const rect = svgEl.getBoundingClientRect();
+      const vx = -pan.x / zoom, vy = -pan.y / zoom, vw = rect.width / zoom, vh = rect.height / zoom;
+      miniSvg.innerHTML = miniHtml + `<rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="rgba(34,211,238,0.08)" stroke="#22d3ee" stroke-width="8" rx="6"/>`;
 
       worldEl.querySelectorAll(".cv-node").forEach((g) => {
         g.addEventListener("mousedown", (e) => {
@@ -323,3 +349,4 @@ window.ArchCanvas = (() => {
 
   return { mount };
 })();
+
