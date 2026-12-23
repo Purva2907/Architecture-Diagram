@@ -171,6 +171,35 @@
   <!-- Toast Stack -->
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
+  <!-- Auth Modal (Sign In / Register / Forgot Password) -->
+  <div class="modal-backdrop hidden" id="authModal" role="dialog" aria-modal="true" aria-label="Account Authentication">
+    <div class="card" style="width:min(420px,94vw);padding:24px;">
+      <div class="card-header" style="margin-bottom:14px;">
+        <h3 class="card-title" id="authModalTitle">Sign In to ArchLens</h3>
+        <button class="btn btn-sm btn-ghost" id="authModalClose">&times;</button>
+      </div>
+      <div class="mode-tabs" style="margin-bottom:14px;">
+        <button class="mode-tab active" data-auth-tab="login">Sign In</button>
+        <button class="mode-tab" data-auth-tab="register">Register</button>
+      </div>
+      <form id="authForm">
+        <div class="field hidden" id="authNameField">
+          <label class="field-label" for="authName">Full Name</label>
+          <input type="text" id="authName" placeholder="Your name">
+        </div>
+        <div class="field">
+          <label class="field-label" for="authEmail">Email</label>
+          <input type="email" id="authEmail" placeholder="you@example.com" required>
+        </div>
+        <div class="field">
+          <label class="field-label" for="authPassword">Password</label>
+          <input type="password" id="authPassword" placeholder="Minimum 8 characters" required>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;" id="authSubmitBtn">Sign In</button>
+      </form>
+    </div>
+  </div>
+
   <script src="/exports.js"></script>
   <script src="/diagram_renderer.js"></script>
   <script src="/canvas.js"></script>

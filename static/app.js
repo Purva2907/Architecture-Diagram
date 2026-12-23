@@ -75,6 +75,9 @@
 
   const state = {
     section: "landing",
+    user: null,
+    notifications: [],
+    unreadNotifs: 0,
     config: null,
     current: null,
     history: [],
@@ -174,15 +177,36 @@
   function renderTopbarActions() {
     const host = document.getElementById("topbarActions");
     const r = state.current;
-    if (!r || state.section === "upload" || state.section === "settings" || state.section === "history") {
-      host.innerHTML = `<button class="btn btn-sm" data-goto="settings">Model Settings</button>`;
-      return;
+    const authBtn = state.user
+      ? `<button class="btn btn-sm" id="logoutBtn" title="${window.ArchExports.esc(state.user.email)}">${window.ArchExports.esc(state.user.name)} &middot; Sign Out</button>`
+      : `<button class="btn btn-sm" id="openAuthBtn">Sign In</button>`;
+    const notifBtn = `<button class="btn btn-sm" id="markNotifReadBtn" title="Mark notifications read">&#128276;${state.unreadNotifs ? ` <span class="badge badge-cyan">${state.unreadNotifs}</span>` : ""}</button>`;
+
+    if (!r || state.section === "upload" || state.section === "settings" || state.section === "history" || state.section === "landing") {
+      host.innerHTML = `${notifBtn}${authBtn}<button class="btn btn-sm" data-goto="settings">Model Settings</button>`;
+    } else {
+      host.innerHTML = `
+        ${r.is_sample ? `<span class="badge badge-violet">Sample Demo</span>` : `<span class="badge badge-green">${window.ArchExports.esc(r.model || r.provider)}</span>`}
+        <button class="btn btn-sm" data-goto="report">&#128196; Export</button>
+        <button class="btn btn-sm btn-primary" data-goto="upload">+ New</button>
+        ${notifBtn}${authBtn}
+      `;
     }
-    host.innerHTML = `
-      ${r.is_sample ? `<span class="badge badge-violet">Sample Demo</span>` : `<span class="badge badge-green">${window.ArchExports.esc(r.model || r.provider)}</span>`}
-      <button class="btn btn-sm" data-goto="report">&#128196; Export Report</button>
-      <button class="btn btn-sm btn-primary" data-goto="upload">+ New Diagram</button>
-    `;
+    host.querySelector("#openAuthBtn")?.addEventListener("click", () => document.getElementById("authModal").classList.remove("hidden"));
+    host.querySelector("#logoutBtn")?.addEventListener("click", async () => {
+      await api("/api/auth/logout", { method: "POST" });
+      state.user = null;
+      await refreshHistory();
+      await refreshNotifications();
+      renderActiveSection();
+      window.showToast("Signed out.", "info");
+    });
+    host.querySelector("#markNotifReadBtn")?.addEventListener("click", async () => {
+      await api("/api/notifications/read", { method: "POST" });
+      await refreshNotifications();
+      renderTopbarActions();
+      window.showToast(state.notifications[0]?.message || "All notifications read.", "info");
+    });
   }
 
   function renderActiveSection() {
@@ -522,6 +546,14 @@
       const data = await api("/api/analyses");
       state.history = data.items || [];
       updateSidebarMeta();
+    } catch { /* ignore */ }
+  }
+
+  async function refreshNotifications() {
+    try {
+      const data = await api("/api/notifications");
+      state.notifications = data.items || [];
+      state.unreadNotifs = data.unread || 0;
     } catch { /* ignore */ }
   }
 
@@ -986,18 +1018,49 @@
       }
     }, { passive: false });
     document.getElementById("lightboxModal").addEventListener("click", (e) => { if (e.target.id === "lightboxModal") document.getElementById("lightboxModal").classList.add("hidden"); });
-    window.addEventListener("keydown", (e) => { if (e.key === "Escape") document.getElementById("lightboxModal").classList.add("hidden"); });
+    window.addEventListener("keydown", (e) => { if (e.key === "Escape") { document.getElementById("lightboxModal").classList.add("hidden"); document.getElementById("authModal")?.classList.add("hidden"); } });
+
+    // Auth Modal wiring
+    let authMode = "login";
+    document.getElementById("authModalClose")?.addEventListener("click", () => document.getElementById("authModal").classList.add("hidden"));
+    document.querySelectorAll("[data-auth-tab]").forEach((btn) => btn.addEventListener("click", () => {
+      authMode = btn.dataset.authTab;
+      document.querySelectorAll("[data-auth-tab]").forEach((b) => b.classList.toggle("active", b === btn));
+      document.getElementById("authNameField").classList.toggle("hidden", authMode !== "register");
+      document.getElementById("authModalTitle").textContent = authMode === "register" ? "Create ArchLens Account" : "Sign In to ArchLens";
+      document.getElementById("authSubmitBtn").textContent = authMode === "register" ? "Create Account" : "Sign In";
+    }));
+    document.getElementById("authForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const email = document.getElementById("authEmail").value.trim();
+        const password = document.getElementById("authPassword").value;
+        const name = document.getElementById("authName").value.trim();
+        const res = await api(authMode === "register" ? "/api/auth/register" : "/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify(authMode === "register" ? { email, name, password } : { email, password }),
+        });
+        state.user = res.user;
+        document.getElementById("authModal").classList.add("hidden");
+        await refreshHistory();
+        await refreshNotifications();
+        renderActiveSection();
+        window.showToast(`Welcome, ${res.user.name}!`, "success");
+      } catch (err) { window.showToast(err.message, "error"); }
+    });
   }
 
   async function init() {
     wireGlobalEvents();
     try {
+      const me = await api("/api/auth/me");
+      state.user = me.user || null;
       state.config = await api("/api/config");
       state.settingsProvider = state.config.active_provider || "gemini";
     } catch (err) {
       window.showToast("Failed to load config: " + err.message, "error");
     }
-    await refreshHistory();
+    await Promise.all([refreshHistory(), refreshNotifications()]);
     renderActiveSection();
   }
 
