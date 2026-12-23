@@ -23,6 +23,16 @@ from pathlib import Path
 from typing import Any
 
 from ai_providers import PROVIDERS, ProviderError, call_model, extract_json_object, test_connection
+from auth import (
+    check_rate_limit,
+    create_password_reset,
+    get_user_by_token,
+    login_user,
+    logout_session,
+    register_user,
+    reset_password_with_token,
+)
+from db import DATA_DIR, DB_LOCK, add_notification, connect_db, init_db, log_audit, now_iso
 from parsers import (
     analyze_text_input,
     build_preparse_context,
@@ -43,12 +53,8 @@ from sample_data import get_sample_record
 
 ROOT = Path(__file__).resolve().parent
 STATIC_DIR = ROOT / "static"
-DATA_DIR = Path(os.environ.get("ARCHLENS_DATA_DIR") or (ROOT / "data")).resolve()
-DB_PATH = DATA_DIR / "archlens.db"
 CONFIG_PATH = DATA_DIR / "config.json"
 
-DATA_DIR.mkdir(parents=True, exist_ok=True)
-DB_LOCK = threading.Lock()
 JOBS_LOCK = threading.Lock()
 JOBS: dict[str, dict[str, Any]] = {}
 MAX_JOBS_KEPT = 50
@@ -56,57 +62,11 @@ START_TIME = time.time()
 
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return now_iso()
 
 
 def _connect_db() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH, timeout=15)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL;")
-    conn.execute("PRAGMA busy_timeout=5000;")
-    return conn
-
-
-def init_db() -> None:
-    with DB_LOCK:
-        conn = _connect_db()
-        try:
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS analyses (
-                    id TEXT PRIMARY KEY,
-                    title TEXT NOT NULL,
-                    is_sample INTEGER NOT NULL DEFAULT 0,
-                    provider TEXT,
-                    model TEXT,
-                    detail_level TEXT,
-                    mime_type TEXT,
-                    image_data_url TEXT,
-                    user_context TEXT,
-                    diagram_text TEXT,
-                    pass1_json TEXT NOT NULL,
-                    pass2_json TEXT NOT NULL,
-                    question_states_json TEXT NOT NULL DEFAULT '{}',
-                    custom_questions_json TEXT NOT NULL DEFAULT '[]',
-                    chat_history_json TEXT NOT NULL DEFAULT '[]',
-                    created_at TEXT NOT NULL
-                )
-                """
-            )
-            # Safe forward migrations for existing databases
-            existing_cols = {r["name"] for r in conn.execute("PRAGMA table_info(analyses)").fetchall()}
-            migrations = [
-                ("source_type", "TEXT DEFAULT 'image'"),
-                ("source_filename", "TEXT DEFAULT ''"),
-                ("attachments_meta_json", "TEXT DEFAULT '[]'"),
-                ("duration_ms", "INTEGER DEFAULT 0"),
-            ]
-            for col, col_def in migrations:
-                if col not in existing_cols:
-                    conn.execute(f"ALTER TABLE analyses ADD COLUMN {col} {col_def}")
-            conn.commit()
-        finally:
-            conn.close()
+    return connect_db()
 
 
 def _load_config() -> dict[str, Any]:
@@ -250,6 +210,7 @@ def _db_row_to_record(row: sqlite3.Row) -> dict[str, Any]:
     keys = row.keys()
     return {
         "id": row["id"],
+        "user_id": row["user_id"] if "user_id" in keys else None,
         "title": row["title"],
         "is_sample": bool(row["is_sample"]),
         "provider": row["provider"],
@@ -293,15 +254,16 @@ def _save_analysis(record: dict[str, Any]) -> None:
             conn.execute(
                 """
                 INSERT OR REPLACE INTO analyses (
-                    id, title, is_sample, provider, model, detail_level,
+                    id, user_id, title, is_sample, provider, model, detail_level,
                     mime_type, image_data_url, user_context, diagram_text,
                     pass1_json, pass2_json, question_states_json,
                     custom_questions_json, chat_history_json, created_at,
                     source_type, source_filename, attachments_meta_json, duration_ms
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     record["id"],
+                    record.get("user_id"),
                     record["title"],
                     1 if record.get("is_sample") else 0,
                     record.get("provider", ""),
@@ -393,6 +355,7 @@ def _run_analysis_job(
     base_url: str,
     detail_level: str,
     temperature: float,
+    user_id: str | None = None,
 ) -> None:
     started = time.time()
     try:
@@ -526,6 +489,7 @@ def _run_analysis_job(
         analysis_id = f"arch-{uuid.uuid4().hex[:12]}"
         record = {
             "id": analysis_id,
+            "user_id": user_id,
             "title": title,
             "is_sample": False,
             "provider": provider,
@@ -547,6 +511,8 @@ def _run_analysis_job(
             "created_at": _now_iso(),
         }
         _save_analysis(record)
+        add_notification(user_id, "Analysis Complete", f"Finished analyzing '{title}' ({node_count} components).", "success")
+        log_audit(user_id, "analysis.complete", analysis_id, details={"provider": provider, "model": model, "nodes": node_count})
 
         _update_job(
             job_id,
@@ -572,6 +538,33 @@ def _run_analysis_job(
 class ArchLensHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         pass
+
+    def _client_ip(self) -> str:
+        return self.client_address[0] if self.client_address else ""
+
+    def _session_token(self) -> str:
+        auth_hdr = self.headers.get("Authorization") or ""
+        if auth_hdr.lower().startswith("bearer "):
+            return auth_hdr[7:].strip()
+        cookie_hdr = self.headers.get("Cookie") or ""
+        for part in cookie_hdr.split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == "archlens_session":
+                return v.strip()
+        return ""
+
+    def _current_user(self) -> dict[str, Any] | None:
+        return get_user_by_token(self._session_token())
+
+    def _can_access_record(self, rec: dict[str, Any], user: dict[str, Any] | None) -> bool:
+        if rec.get("is_sample"):
+            return True
+        owner = rec.get("user_id")
+        if owner is None:
+            return user is None
+        if not user:
+            return False
+        return owner == user["id"] or user.get("role") == "admin"
 
     def _add_security_headers(self) -> None:
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -677,6 +670,45 @@ class ArchLensHandler(BaseHTTPRequestHandler):
                 )
                 return
 
+            if path == "/api/auth/me":
+                user = self._current_user()
+                self._send_json({"authenticated": bool(user), "user": user})
+                return
+
+            if path == "/api/notifications":
+                user = self._current_user()
+                uid = user["id"] if user else None
+                with DB_LOCK:
+                    conn = _connect_db()
+                    try:
+                        if uid:
+                            rows = conn.execute("SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 30", (uid,)).fetchall()
+                        else:
+                            rows = conn.execute("SELECT * FROM notifications WHERE user_id IS NULL ORDER BY created_at DESC LIMIT 30").fetchall()
+                    finally:
+                        conn.close()
+                items = [dict(r) for r in rows]
+                unread = sum(1 for x in items if not x.get("is_read"))
+                self._send_json({"items": items, "unread": unread})
+                return
+
+            if path == "/api/audit-logs":
+                user = self._current_user()
+                if not user:
+                    self._send_json({"error": "Authentication required."}, 401)
+                    return
+                with DB_LOCK:
+                    conn = _connect_db()
+                    try:
+                        if user.get("role") == "admin":
+                            rows = conn.execute("SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 50").fetchall()
+                        else:
+                            rows = conn.execute("SELECT * FROM audit_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT 50", (user["id"],)).fetchall()
+                    finally:
+                        conn.close()
+                self._send_json({"items": [dict(r) for r in rows]})
+                return
+
             if path == "/api/config":
                 self._send_json(_mask_config(_load_config()))
                 return
@@ -699,12 +731,19 @@ class ArchLensHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/api/analyses":
+                user = self._current_user()
                 with DB_LOCK:
                     conn = _connect_db()
                     try:
-                        rows = conn.execute(
-                            "SELECT id, title, is_sample, provider, model, detail_level, mime_type, source_type, source_filename, image_data_url, pass1_json, pass2_json, duration_ms, created_at FROM analyses ORDER BY created_at DESC"
-                        ).fetchall()
+                        if user:
+                            rows = conn.execute(
+                                "SELECT id, title, is_sample, provider, model, detail_level, mime_type, source_type, source_filename, image_data_url, pass1_json, pass2_json, duration_ms, created_at FROM analyses WHERE user_id = ? ORDER BY created_at DESC",
+                                (user["id"],),
+                            ).fetchall()
+                        else:
+                            rows = conn.execute(
+                                "SELECT id, title, is_sample, provider, model, detail_level, mime_type, source_type, source_filename, image_data_url, pass1_json, pass2_json, duration_ms, created_at FROM analyses WHERE user_id IS NULL ORDER BY created_at DESC"
+                            ).fetchall()
                     finally:
                         conn.close()
                 items = []
@@ -783,6 +822,9 @@ class ArchLensHandler(BaseHTTPRequestHandler):
                 if not rec:
                     self._send_json({"error": "Analysis not found."}, 404)
                     return
+                if not self._can_access_record(rec, self._current_user()):
+                    self._send_json({"error": "Forbidden"}, 403)
+                    return
                 self._send_json(rec)
                 return
 
@@ -800,6 +842,76 @@ class ArchLensHandler(BaseHTTPRequestHandler):
 
         try:
             body = self._read_json_body()
+
+            if path == "/api/auth/register":
+                if not check_rate_limit(f"reg:{self._client_ip()}", limit=10, window_sec=60):
+                    self._send_json({"error": "Too many registration attempts. Please wait a minute."}, 429)
+                    return
+                res = register_user(str(body.get("email") or ""), str(body.get("name") or ""), str(body.get("password") or ""), self._client_ip())
+                raw = json.dumps(res).encode("utf-8")
+                self.send_response(201)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Set-Cookie", f"archlens_session={res['token']}; Path=/; HttpOnly; SameSite=Lax; Max-Age=1209600")
+                self._add_security_headers()
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+
+            if path == "/api/auth/login":
+                if not check_rate_limit(f"login:{self._client_ip()}", limit=15, window_sec=60):
+                    self._send_json({"error": "Too many login attempts. Please wait a minute."}, 429)
+                    return
+                res = login_user(str(body.get("email") or ""), str(body.get("password") or ""), self._client_ip())
+                raw = json.dumps(res).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Set-Cookie", f"archlens_session={res['token']}; Path=/; HttpOnly; SameSite=Lax; Max-Age=1209600")
+                self._add_security_headers()
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+
+            if path == "/api/auth/logout":
+                logout_session(self._session_token())
+                raw = json.dumps({"ok": True}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Set-Cookie", "archlens_session=; Path=/; HttpOnly; Max-Age=0")
+                self._add_security_headers()
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+
+            if path == "/api/auth/forgot-password":
+                email = str(body.get("email") or "")
+                token = create_password_reset(email)
+                # Never expose reset token in production if email is configured; for local dev return notice
+                self._send_json({"ok": True, "message": "If an account exists for that email, a password reset token has been generated.", "dev_reset_token": token if os.environ.get("ARCHLENS_DEV_RESET") == "1" else None})
+                return
+
+            if path == "/api/auth/reset-password":
+                reset_password_with_token(str(body.get("token") or ""), str(body.get("new_password") or ""))
+                self._send_json({"ok": True, "message": "Password updated. You can now sign in."})
+                return
+
+            if path == "/api/notifications/read":
+                user = self._current_user()
+                uid = user["id"] if user else None
+                with DB_LOCK:
+                    conn = _connect_db()
+                    try:
+                        if uid:
+                            conn.execute("UPDATE notifications SET is_read = 1 WHERE user_id = ?", (uid,))
+                        else:
+                            conn.execute("UPDATE notifications SET is_read = 1 WHERE user_id IS NULL")
+                        conn.commit()
+                    finally:
+                        conn.close()
+                self._send_json({"ok": True})
+                return
 
             if path == "/api/parse-preview":
                 text = str(body.get("text") or "")
@@ -824,8 +936,10 @@ class ArchLensHandler(BaseHTTPRequestHandler):
                 p1 = normalize_pass1(payload["pass1"])
                 p2 = normalize_pass2(payload["pass2"], p1)
                 new_id = f"imp-{uuid.uuid4().hex[:10]}"
+                user = self._current_user()
                 rec = {
                     "id": new_id,
+                    "user_id": user["id"] if user else None,
                     "title": str(payload.get("title") or p2["overview"].get("title") or "Imported Architecture"),
                     "is_sample": False,
                     "provider": str(payload.get("provider") or "imported"),
@@ -848,6 +962,45 @@ class ArchLensHandler(BaseHTTPRequestHandler):
                 }
                 _save_analysis(rec)
                 self._send_json(rec, 201)
+                return
+
+            if path == "/api/auth/me":
+                user = self._current_user()
+                self._send_json({"authenticated": bool(user), "user": user})
+                return
+
+            if path == "/api/notifications":
+                user = self._current_user()
+                uid = user["id"] if user else None
+                with DB_LOCK:
+                    conn = _connect_db()
+                    try:
+                        if uid:
+                            rows = conn.execute("SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 30", (uid,)).fetchall()
+                        else:
+                            rows = conn.execute("SELECT * FROM notifications WHERE user_id IS NULL ORDER BY created_at DESC LIMIT 30").fetchall()
+                    finally:
+                        conn.close()
+                items = [dict(r) for r in rows]
+                unread = sum(1 for x in items if not x.get("is_read"))
+                self._send_json({"items": items, "unread": unread})
+                return
+
+            if path == "/api/audit-logs":
+                user = self._current_user()
+                if not user:
+                    self._send_json({"error": "Authentication required."}, 401)
+                    return
+                with DB_LOCK:
+                    conn = _connect_db()
+                    try:
+                        if user.get("role") == "admin":
+                            rows = conn.execute("SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 50").fetchall()
+                        else:
+                            rows = conn.execute("SELECT * FROM audit_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT 50", (user["id"],)).fetchall()
+                    finally:
+                        conn.close()
+                self._send_json({"items": [dict(r) for r in rows]})
                 return
 
             if path == "/api/config":
@@ -935,6 +1088,7 @@ class ArchLensHandler(BaseHTTPRequestHandler):
                         "started_at": _now_iso(),
                     }
 
+                user = self._current_user()
                 t = threading.Thread(
                     target=_run_analysis_job,
                     kwargs={
@@ -951,6 +1105,7 @@ class ArchLensHandler(BaseHTTPRequestHandler):
                         "base_url": base_url,
                         "detail_level": detail_level,
                         "temperature": temperature,
+                        "user_id": user["id"] if user else None,
                     },
                     daemon=True,
                 )
@@ -1089,6 +1244,9 @@ class ArchLensHandler(BaseHTTPRequestHandler):
             if not rec:
                 self._send_json({"error": "Analysis not found."}, 404)
                 return
+            if not self._can_access_record(rec, self._current_user()):
+                self._send_json({"error": "Forbidden"}, 403)
+                return
             if "title" in body and str(body["title"]).strip():
                 new_title = str(body["title"]).strip()[:160]
                 rec["title"] = new_title
@@ -1120,6 +1278,10 @@ class ArchLensHandler(BaseHTTPRequestHandler):
             self._send_json({"error": "Not found"}, 404)
             return
         aid = m_del.group(1)
+        rec = _get_analysis(aid)
+        if rec and not self._can_access_record(rec, self._current_user()):
+            self._send_json({"error": "Forbidden"}, 403)
+            return
         with DB_LOCK:
             conn = _connect_db()
             try:

@@ -1330,6 +1330,75 @@ window.ArchViews = (() => {
     `;
   }
 
+  function renderSimulator(state) {
+    const rec = state.current;
+    if (!rec) return noAnalysisCard("No Architecture Loaded", "Analyze a diagram or open the sample walkthrough to run hypothetical failure & traffic simulations.");
+    const nodes = rec.pass1?.nodes || [];
+    const edges = rec.pass1?.edges || [];
+    const detailMap = new Map((rec.pass2?.component_details || []).map((d) => [d.node_id, d]));
+    const targetId = state.simTargetId || (nodes[0]?.id || "");
+    const scenario = state.simScenario || "crash";
+
+    // BFS downstream impact from targetId
+    const impacted = new Set();
+    const queue = [targetId];
+    while (queue.length) {
+      const cur = queue.shift();
+      for (const e of edges) {
+        if (e.source === cur && !impacted.has(e.target) && e.target !== targetId) {
+          impacted.add(e.target);
+          queue.push(e.target);
+        }
+      }
+    }
+    const targetNode = nodes.find((n) => n.id === targetId);
+    const targetDetail = detailMap.get(targetId) || {};
+
+    return `
+      <div class="notice notice-amber">
+        <span>&#9889;</span>
+        <div><strong>Hypothetical Graph Simulation:</strong> Traces real extracted dependencies (<code>${nodes.length}</code> nodes, <code>${edges.length}</code> edges) to estimate blast radius. Clearly distinct from verified runtime telemetry.</div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:16px;">
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:12px;">1. Select Component &amp; Failure Scenario</h3>
+          <div class="field">
+            <label class="field-label" for="simNodeSelect">Target Component</label>
+            <select id="simNodeSelect">
+              ${nodes.map((n) => `<option value="${esc(n.id)}" ${n.id === targetId ? "selected" : ""}>${esc(n.id)} — ${esc(n.label)} (${esc(n.layer)})</option>`).join("")}
+            </select>
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label class="field-label">Scenario</label>
+            <div class="chip-row" style="margin:0;">
+              <button class="chip ${scenario === "crash" ? "active" : ""}" data-sim-scen="crash">Service Crash / Outage</button>
+              <button class="chip ${scenario === "latency" ? "active" : ""}" data-sim-scen="latency">10x Latency Spike</button>
+              <button class="chip ${scenario === "traffic" ? "active" : ""}" data-sim-scen="traffic">10x Traffic Surge</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:10px;">2. Simulated Blast Radius</h3>
+          <div style="display:flex;gap:14px;align-items:center;margin-bottom:10px;">
+            <div class="kpi-value" style="color:${impacted.size > 2 ? "var(--red)" : "var(--amber)"};">${impacted.size}</div>
+            <div class="small muted">downstream component${impacted.size === 1 ? "" : "s"} directly or transitively affected if <strong>${esc(targetNode?.label || targetId)}</strong> experiences a <strong>${esc(scenario)}</strong>.</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${Array.from(impacted).map((id) => `<span class="badge badge-red">${esc(id)}</span>`).join("") || `<span class="badge badge-green">No downstream edges</span>`}
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title" style="margin-bottom:8px;">Failure Mode &amp; Recovery Considerations for ${esc(targetNode?.label || targetId)}</h3>
+        <p class="small" style="margin:0 0 8px;"><strong>Known Failure Mode:</strong> ${formatRichText(targetDetail.failure_mode || "Not specified in Pass 2.")}</p>
+        <p class="small muted" style="margin:0;"><strong>Scaling Behavior:</strong> ${formatRichText(targetDetail.scaling_behavior || "Not specified.")}</p>
+      </div>
+    `;
+  }
+
   return {
     renderLanding,
     renderUpload,
@@ -1341,6 +1410,7 @@ window.ArchViews = (() => {
     renderAnalysis,
     renderQuestions,
     renderImprovements,
+    renderSimulator,
     renderChat,
     renderReport,
     renderHistory,

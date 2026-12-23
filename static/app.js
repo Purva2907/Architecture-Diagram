@@ -234,6 +234,11 @@
       window.ArchDiagrams.tryRenderMermaid(document.getElementById("impCurMermaid"), state.current.pass2?.current_diagram_mermaid);
       window.ArchDiagrams.tryRenderMermaid(document.getElementById("impNewMermaid"), state.current.pass2?.improvements?.improved_diagram_mermaid);
     }
+    if (sec === "simulator") {
+      root.querySelector("#simNodeSelect")?.addEventListener("change", (e) => { state.simTargetId = e.target.value; renderActiveSection(); });
+      root.querySelectorAll("[data-sim-scen]").forEach((b) => b.addEventListener("click", () => { state.simScenario = b.dataset.simScen; renderActiveSection(); }));
+    }
+
     if (sec === "chat") {
       const box = document.getElementById("chatMessages");
       if (box) box.scrollTop = box.scrollHeight;
@@ -772,6 +777,11 @@
         renderActiveSection();
         setTimeout(() => document.getElementById(`imp-card-${dot.dataset.impJump}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
       }));
+    }
+
+    if (sec === "simulator") {
+      root.querySelector("#simNodeSelect")?.addEventListener("change", (e) => { state.simTargetId = e.target.value; renderActiveSection(); });
+      root.querySelectorAll("[data-sim-scen]").forEach((b) => b.addEventListener("click", () => { state.simScenario = b.dataset.simScen; renderActiveSection(); }));
     }
 
     if (sec === "chat") {

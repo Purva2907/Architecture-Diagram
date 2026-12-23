@@ -226,6 +226,43 @@ class TestLiveAPI(unittest.TestCase):
         self.assertEqual(st, 400)
         self.assertIn("blocked", data.get("error", "").lower())
 
+    def test_auth_user_isolation_and_notifications(self):
+        # Register User A & User B
+        st, reg_a = self._req("POST", "/api/auth/register", {"email": "alice@example.com", "name": "Alice", "password": "Password123!"})
+        self.assertEqual(st, 201)
+        tok_a = reg_a["token"]
+
+        st, reg_b = self._req("POST", "/api/auth/register", {"email": "bob@example.com", "name": "Bob", "password": "Password123!"})
+        self.assertEqual(st, 201)
+        tok_b = reg_b["token"]
+
+        # Alice imports a private analysis
+        smp = sample_data.get_sample_record()
+        req = urllib.request.Request(
+            f"{self.base}/api/analyses/import-json",
+            data=json.dumps({"record": smp, "filename": "alice.json"}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {tok_a}"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=5) as r:
+            alice_arch = json.loads(r.read().decode("utf-8"))
+        aid = alice_arch["id"]
+
+        # Bob MUST get 403 Forbidden when accessing Alice's private analysis
+        req_b = urllib.request.Request(f"{self.base}/api/analyses/{aid}", headers={"Authorization": f"Bearer {tok_b}"})
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(req_b, timeout=5)
+        self.assertEqual(ctx.exception.code, 403)
+
+        # Notifications & audit logs endpoints work for Alice
+        req_n = urllib.request.Request(f"{self.base}/api/notifications", headers={"Authorization": f"Bearer {tok_a}"})
+        with urllib.request.urlopen(req_n, timeout=5) as r:
+            self.assertEqual(r.status, 200)
+
+        req_aud = urllib.request.Request(f"{self.base}/api/audit-logs", headers={"Authorization": f"Bearer {tok_a}"})
+        with urllib.request.urlopen(req_aud, timeout=5) as r:
+            self.assertEqual(r.status, 200)
+
 
 if __name__ == "__main__":
     unittest.main()
